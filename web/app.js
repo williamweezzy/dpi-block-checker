@@ -1,4 +1,4 @@
-import {publicIP} from './ip.js';
+import {httpsProbeRequest, publicIP} from './ip.js';
 import {setupNodes} from './nodes.js';
 
 const $ = id => document.getElementById(id);
@@ -244,17 +244,15 @@ function render() {
 }
 
 async function browserProbe(ip, port, signal) {
-  const address = ip.includes(':') ? '[' + ip + ']' : ip;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5200);
   const start = performance.now();
   try {
-    const response = await fetch('https://' + address + ':' + port + '/', {
-      mode:'no-cors', cache:'no-store', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', signal:AbortSignal.any([signal, controller.signal])
-    });
+    const request = httpsProbeRequest(ip, port, AbortSignal.any([signal, controller.signal]));
+    const response = await fetch(request);
     const opaque = response.type === 'opaque';
     return {ip,state:success,ms:Math.round(performance.now()-start),metric:'HTTPS',error:'',
-      summary: opaque ? 'HTTPS откликнулся. HTTP-код скрыт браузером.' : 'Получен HTTP-код ' + response.status + '.'};
+      summary: opaque ? 'Браузер скрыл HTTP-код. Ответ мог прийти после перенаправления.' : 'Получен HTTP-код ' + response.status + '.'};
   } catch {
     if (signal.aborted) return null;
     if (controller.signal.aborted) return {ip,state:noAnswer,ms:null,metric:'',error:'Тайм-аут 5,2 с',
@@ -574,7 +572,7 @@ $('cancelCheck').addEventListener('click',cancelCheck);
 
 $('ips').addEventListener('input',readList);
 const modes = {
-  browser:['HTTPS из браузера','Запрос идёт из вашей сети. Сертификат для домена, перенаправление или ограничения браузера могут помешать проверке по IP.'],
+  browser:['HTTPS из браузера','Браузер отправляет запрос из вашей сети и следует перенаправлениям. Ответ может прийти с другого адреса. Для прямой проверки порта выберите «TCP и ICMP» на Linux-узле.'],
   ssh:['TCP и ICMP','Узел проверяет TCP-порт и отправляет ping. Отказ TCP или ответ ICMP показывает отклик, но не подтверждает доступность сервиса.'],
   route:['Трассировка TCP','Показывает, кто ответил по пути к IP. Чтобы проверить сеть хостера, добавьте её префикс и при необходимости тестовый IP.'],
   dpi:['ТСПУ · свои узлы','Узел проверяет TCP/443 и ICMP. Если прямого ответа нет, он проверяет маршрут. Для оценки фильтрации нужен калибратор DPI на узле.'],

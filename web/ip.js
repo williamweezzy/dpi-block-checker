@@ -17,3 +17,12 @@ export function publicIP(token) {
     return first >= 0x2000 && first < 0x4000 && !/^(2001:db8:|3ff[0-9a-f]:)/.test(ip) ? ip : null;
   } catch { return null; }
 }
+
+export function httpsProbeRequest(ip, port, signal) {
+  const address = ip.includes(':') ? '[' + ip + ']' : ip;
+  return new Request('https://' + address + ':' + port + '/', {
+    // Fetch rejects cross-origin no-cors requests unless redirects are followed.
+    mode:'no-cors', redirect:'follow', cache:'no-store', credentials:'omit',
+    referrer:'', referrerPolicy:'no-referrer', signal,
+  });
+}

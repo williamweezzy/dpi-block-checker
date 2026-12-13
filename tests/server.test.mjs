@@ -9,6 +9,7 @@ import {createCheburcheck} from '../cheburcheck.mjs';
 import {runProbes} from '../ssh-probes.mjs';
 import {canManage, createNodeManager} from '../node-settings.mjs';
 import {listProjectKeys, sshOptions, checkConnection} from '../node-connection.mjs';
+import {httpsProbeRequest} from '../web/ip.js';
 
 function tempFile(t) {
   const file = join(tmpdir(), 'ip-observatory-test-' + randomUUID() + '.json');
@@ -23,6 +24,21 @@ test('A fresh install and the example start without nodes or credentials', async
   assert.deepEqual(config, {host:'127.0.0.1', port:8080, token:'', defaultMode:'browser', nodes:[]});
   assert.deepEqual(await loadConfig(new URL('../config.example.json', import.meta.url), {}), config);
   assert.equal((await runProbes({}, undefined, undefined, config.nodes)).status, 503);
+});
+
+test('Browser HTTPS probes follow redirects without credentials or a referrer', () => {
+  const controller = new AbortController();
+  const request = httpsProbeRequest('1.1.1.1', 443, controller.signal);
+  assert.equal(request.url, 'https://1.1.1.1/');
+  assert.equal(httpsProbeRequest('2606:4700:4700::1111', 8443).url, 'https://[2606:4700:4700::1111]:8443/');
+  assert.equal(request.mode, 'no-cors');
+  assert.equal(request.redirect, 'follow');
+  assert.equal(request.credentials, 'omit');
+  assert.equal(request.referrer, '');
+  assert.equal(request.referrerPolicy, 'no-referrer');
+  assert.equal(request.cache, 'no-store');
+  controller.abort();
+  assert.equal(request.signal.aborted, true);
 });
 
 test('Configured nodes keep their order and the UI defaults to TCP/ICMP', async t => {
