@@ -5,6 +5,7 @@ import {BlockList, isIP, createServer} from 'node:net';
 import {publicIP} from './web/ip.js';
 import {fileURLToPath} from 'node:url';
 import {createInterface} from 'node:readline';
+import {sshOptions} from './node-connection.mjs';
 
 const probePath = fileURLToPath(new URL('./web/probe.py', import.meta.url));
 const source = await readFile(probePath, 'utf8');
@@ -131,23 +132,18 @@ export async function runProbes(job, signal, emit, nodes) {
       'print(json.dumps(scope["make_report"](json.loads(base64.b64decode("' + data + '")), ' +
       JSON.stringify(item.country) + ', ' + JSON.stringify(item.label) + ')))\n';
     try {
-      const options = ['-T', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
-        '-o', 'ConnectTimeout=8', '-o', 'ServerAliveInterval=20', '-o', 'ServerAliveCountMax=2'];
-      if (item.sshPort) options.push('-p', String(item.sshPort));
-      if (item.key) options.push('-o', 'IdentitiesOnly=yes', '-i', item.key);
-      if (item.knownHosts) options.push('-o', 'UserKnownHostsFile="' + item.knownHosts.replaceAll('\\', '/') + '"');
       let report;
       if (item.local) {
         report = await run('python3', ['-X', 'utf8', probePath, '-', item.country, item.label],
           task, signal, onRow);
       } else if (item.forcedCommand) {
-        report = await run('ssh', [...options, item.host], task, signal, onRow);
+        report = await run('ssh', [...await sshOptions(item), item.host], task, signal, onRow);
         report.label = item.label;
         report.country = item.country;
       } else if (item.id === 'home' && homePassword && item.plinkHostKey) {
         report = await homeWithPassword(item, script, signal, onRow);
       } else {
-        report = await run('ssh', [...options, item.host, remote], script, signal, onRow);
+        report = await run('ssh', [...await sshOptions(item), item.host, remote], script, signal, onRow);
       }
       const result = {...nodeInfo, report};
       if (!compare) emit?.({type:'finish', ...result});

@@ -1,7 +1,8 @@
 import http from 'node:http';
 import worker from './dist/server/index.js';
 import {runProbes} from './ssh-probes.mjs';
-import {parseConfig, readSettings} from './config.mjs';
+import {parseConfig, projectDir, readSettings} from './config.mjs';
+import {listProjectKeys} from './node-connection.mjs';
 import {canManage, createNodeManager} from './node-settings.mjs';
 import {createCheburcheck} from './cheburcheck.mjs';
 import {publicIP} from './web/ip.js';
@@ -9,6 +10,8 @@ import {publicIP} from './web/ip.js';
 const settings = await readSettings();
 const {host, port, token} = parseConfig(settings);
 const manager = createNodeManager(settings);
+try { await listProjectKeys(projectDir); }
+catch { console.warn('Папка keys/ недоступна. Проверьте права на каталог проекта.'); }
 delete process.env.CHEBURCHECK_API_TOKEN;
 const base = new URL('http://' + (host.includes(':') ? '[' + host + ']' : host) + ':' + port);
 const loopback = new URL('http://127.0.0.1:' + port);
@@ -42,6 +45,10 @@ http.createServer(async (request, response) => {
       let input;
       try { input = JSON.parse(Buffer.concat(body)); }
       catch { return json(400, {error:'Некорректный JSON.'}); }
+      if (input?.action === 'keys') {
+        try { return json(200, {keys:await listProjectKeys(projectDir)}); }
+        catch { return json(500, {error:'Папка keys/ недоступна. Проверьте права на каталог проекта.'}); }
+      }
       if (probing && input?.action !== 'list') return json(409, {error:'Дождитесь окончания проверки.'});
       const {status, data} = await manager.handle(input);
       return json(status, data);

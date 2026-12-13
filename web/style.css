@@ -156,14 +156,16 @@ details code { display: block; overflow-wrap: anywhere; padding-block: 6px; colo
 table { width: 100%; border-collapse: collapse; font-size: .875rem; text-align: left; }
 th, td { padding: 12px; border-top: 1px solid var(--stroke); vertical-align: top; }
 th { white-space: nowrap; color: var(--muted); background: #0e1929; font-weight: 650; }
-th button, td:first-child button { border: 0; background: none; color: inherit; padding: 0; min-height: 24px; }
-th button:hover, td:first-child button { color: var(--cyan); }
+th button, .ip-cell button { border: 0; background: none; color: inherit; padding: 0; min-height: 24px; }
+th button:hover, .ip-cell button { color: var(--cyan); }
 td { overflow-wrap: anywhere; }
-td:first-child { font-family: ui-monospace,monospace; width: 15%; }
-td:first-child button { display: block; margin-top: 5px; font: .85rem system-ui, sans-serif; }
-td:nth-child(2) { width: 15%; }
-td:nth-child(3) { width: 22%; }
-td:nth-child(4) { width: 10%; }
+.ip-cell { font-family: ui-monospace,monospace; width: 15%; }
+.ip-cell button { display: block; margin-top: 5px; font: .85rem system-ui, sans-serif; }
+.source-cell { width: 17%; font-weight: 600; }
+.status-cell { width: 16%; }
+.time-cell { width: 10%; }
+.next-node td { border-top-style: dashed; }
+.ip-cell, .cheburcheck-cell { background: #0e1929; }
 td small { display: block; color: var(--muted); margin-top: 5px; font-size: .83rem; }
 td details { margin-top: 5px; }
 .cheburcheck-cell { width: 16%; }
@@ -190,7 +192,7 @@ dialog::backdrop { background: rgb(0 0 0 / 65%); }
 #nodeList button { padding: 6px 10px; }
 #nodeList button:last-child { color: var(--amber); }
 #newNode { margin-top: 16px; }
-#nodeForm { display: grid; gap: 14px; }
+#nodeForm { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }
 #nodeForm label { font-size: .9rem; }
 #nodeForm input:not([type=checkbox]), #nodeForm select {
   display: block;
@@ -199,6 +201,15 @@ dialog::backdrop { background: rgb(0 0 0 / 65%); }
 }
 #sshFields { display: grid; gap: 8px; border: 0; min-width: 0; padding: 0; margin: 0; }
 #sshFields .actions { margin: 5px 0 0; }
+#sshFields .actions label:first-child { flex: 2 1 200px; }
+.key-choice { display: flex; align-items: end; gap: 8px; }
+.key-choice label { flex: 1; min-width: 0; }
+#sshGuide, #viewOnly { padding: 10px 12px; background: var(--bg); border-radius: 8px; }
+#sshGuide ol { margin: 8px 0; padding-left: 20px; }
+#sshGuide li + li { margin-top: 6px; }
+#sshGuide li code { display: inline; }
+#sshCommand { user-select: all; }
+#nodeMessage:empty { display: none; }
 #nodeMessage { color: var(--amber); }
 #clearDialog p { margin-block: 8px 18px; }
 #clearDialog .controls { justify-content: flex-end; }
@@ -211,12 +222,14 @@ dialog::backdrop { background: rgb(0 0 0 / 65%); }
   table, tbody, thead, tr { display: block; }
   thead tr { display: flex; justify-content: space-between; background: #0e1929; }
   th:not(:has(button)) { display: none; }
-  tbody tr { padding: 14px; border-top: 1px solid var(--stroke); }
-  tbody tr:nth-child(even) { background: #0e1929; }
+  tbody tr { display: flex; flex-direction: column; padding: 12px 14px; border-top: 2px solid #405573; }
+  tbody tr.next-node { border-top: 1px dashed var(--stroke); }
   tbody tr td:nth-child(n) { display: block; padding: 4px 0; width: auto; border: 0; }
-  tbody tr td:first-child { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 1rem; }
-  td:first-child button { margin: 0; }
-  td:nth-child(4) small { display: inline; margin-left: 6px; }
+  tbody tr td.ip-cell { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 1rem; order: -2; }
+  .ip-cell, .cheburcheck-cell { background: transparent; }
+  .cheburcheck-cell { order: -1; }
+  .ip-cell button { margin: 0; }
+  .time-cell small, .source-cell small { display: inline; margin-left: 6px; }
   .cheburcheck-cell::before { content: 'CheburCheck'; color: var(--muted); margin-right: 10px; }
 }
 @media (max-width: 620px) {

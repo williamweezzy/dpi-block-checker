@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {readFile, unlink, writeFile} from 'node:fs/promises';
+import {mkdtemp, readFile, rmdir, unlink, writeFile} from 'node:fs/promises';
 import {homedir, tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {loadConfig} from '../config.mjs';
 import {createCheburcheck} from '../cheburcheck.mjs';
 import {runProbes} from '../ssh-probes.mjs';
 import {canManage, createNodeManager} from '../node-settings.mjs';
+import {listProjectKeys, sshOptions, checkConnection} from '../node-connection.mjs';
 
 function tempFile(t) {
   const file = join(tmpdir(), 'ip-observatory-test-' + randomUUID() + '.json');
@@ -90,13 +91,19 @@ test('Editing nodes preserves private settings, environment overrides and concur
     {id:'vps',label:'Remote',host:'remote',key:'private-path',forcedCommand:true},
   ]};
   await writeFile(file,JSON.stringify(settings));
-  const api = createNodeManager(settings, file, {IP_OBSERVER_HOME_LOCAL:'1'});
+  const checked = [];
+  const api = createNodeManager(settings, file, {IP_OBSERVER_HOME_LOCAL:'1'}, async node => {
+    checked.push(node.host);
+    return 'Verified';
+  });
   const {data} = await api.handle({action:'list'});
   assert.doesNotMatch(JSON.stringify(data), /test-only|hidden-host|private-path/);
   const fields = {label:'New', country:'ru', local:false, host:'office',sshPort:2222,keyName:'id_office'};
   const add = {action:'save',revision:data.revision,id:null,fields};
   const [result, stale] = await Promise.all([api.handle(add),api.handle(add)]);
   assert.equal(result.status,200);
+  assert.deepEqual(checked,['office']);
+  assert.equal(result.data.message,'Verified');
   assert.equal(stale.status,409);
   assert.equal((await api.handle(add)).status,409);
   const id = result.data.nodes[2].id;
@@ -117,7 +124,7 @@ test('Editing nodes preserves private settings, environment overrides and concur
 
 test('Invalid SSH options and arbitrary paths cannot be supplied by the editor', async t => {
   const file = tempFile(t);
-  const api = createNodeManager({}, file, {});
+  const api = createNodeManager({}, file, {}, async () => 'Verified');
   const {data:{revision}} = await api.handle({action:'list'});
   for (const invalid of [{host:'-oProxyCommand=bad'}, {host:'invalid:123'}, {sshPort:0}, {keyName:'../test'}]) {
     const fields = {label:'Test',country:'',local:false,host:'office',...invalid};
@@ -128,6 +135,64 @@ test('Invalid SSH options and arbitrary paths cannot be supplied by the editor',
   assert.equal(result.status,200);
   assert.notEqual(api.active()[0].id,'home');
   assert.doesNotMatch(await readFile(file,'utf8'), /adminIp|private-path/);
+});
+
+test('Only simple private key filenames are selectable and paths resolve beside config.json', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'ip-keys-'));
+  const keys = join(dir,'keys');
+  const file = join(dir,'config.json');
+  const entries = ['demo.pem', 'id_office.pub', '.DS_Store', 'known_hosts', 'help.txt', 'wrong.ppk'];
+  t.after(async () => {
+    for (const name of entries) await unlink(join(keys,name));
+    await unlink(file);
+    await rmdir(keys);
+    await rmdir(dir);
+  });
+  assert.deepEqual(await listProjectKeys(dir),[]);
+  for (const name of entries) await writeFile(join(keys,name),'fixture contents',{mode:0o600});
+  assert.deepEqual(await listProjectKeys(dir),['demo.pem']);
+  const fields = {label:'Node',country:'',local:false,host:'demo',keySource:'project',keyName:'demo.pem'};
+  const api = createNodeManager({}, file, {}, async node => {
+    assert.equal(node.key,join(keys,'demo.pem'));
+    assert.ok((await sshOptions(node)).includes('StrictHostKeyChecking=yes'));
+    return 'Verified';
+  });
+  const {data:{revision}} = await api.handle({action:'list'});
+  const result = await api.handle({action:'save',revision,id:null,fields});
+  assert.equal(result.status,200);
+  assert.equal(result.data.nodes[0].projectKey,'demo.pem');
+  assert.equal((await loadConfig(file,{})).nodes[0].key,join(keys,'demo.pem'));
+  const saved = await readFile(file,'utf8');
+  assert.equal(JSON.parse(saved).nodes[0].key,'keys/demo.pem');
+  assert.doesNotMatch(saved + JSON.stringify(result),/fixture contents/);
+  await assert.rejects(sshOptions({key:join(keys,'missing'),projectKey:true}),/keys/);
+});
+
+test('Failed checks do not save or replace a node. Checking a saved node does not write config', async t => {
+  const file = tempFile(t);
+  const initial = {nodes:[{id:'one',label:'One',host:'working'}]};
+  const snapshot = JSON.stringify(initial);
+  await writeFile(file,snapshot);
+  const api = createNodeManager(initial,file,{},async node => {
+    if (node.host !== 'working') throw Error('SSH unavailable');
+    return 'Connected';
+  });
+  const {data:{revision}} = await api.handle({action:'list'});
+  const fields = {label:'Test',country:'',local:false,host:'other'};
+  for (const id of [null,'one']) {
+    const r = await api.handle({action:'save',revision,id,fields});
+    assert.equal(r.status,400);
+    assert.equal(r.data.error,'SSH unavailable');
+  }
+  const testResult = await api.handle({action:'test',revision,id:'one'});
+  assert.equal(testResult.data.message,'Connected');
+  assert.equal(testResult.data.revision,revision);
+  assert.equal(api.active()[0].host,'working');
+  assert.equal(await readFile(file,'utf8'),snapshot);
+});
+
+test('The installed local Linux node can run the Python preflight', {skip:process.platform !== 'linux'}, async () => {
+  assert.match(await checkConnection({local:true}),/Python 3\./);
 });
 
 test('Only scanners get the token, incomplete responses stay partial and are cached', async t => {

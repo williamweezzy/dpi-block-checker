@@ -1,7 +1,9 @@
 import {randomUUID} from 'node:crypto';
 import {rename, unlink, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
-import {configFile, parseConfig, readSettings} from './config.mjs';
+import {dirname, basename} from 'node:path';
+import {configFile, parseConfig, readSettings, validKeyName} from './config.mjs';
+import {checkConnection} from './node-connection.mjs';
 
 export function canManage(address, adminIp, localAddress) {
   const ip = address?.replace(/^::ffff:/, '');
@@ -38,20 +40,23 @@ function changeNode(nodes, current, action, id, fields) {
     if (fields.sshPort == null) delete node.sshPort;
     else node.sshPort = fields.sshPort;
     // The browser may select a key by filename, never read it or supply its contents.
-    if (fields.keyName) {
-      if (typeof fields.keyName !== 'string' || !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$/.test(fields.keyName)) {
-        throw Error('Укажите имя файла ключа в ~/.ssh/ без пути и пробелов.');
-      }
-      node.key = '~/.ssh/' + fields.keyName;
+    if (fields.keyName || fields.keySource === 'project') {
+      if (!validKeyName(fields.keyName)) throw Error('Выберите файл закрытого ключа без пути и пробелов.');
+      node.key = (fields.keySource === 'project' ? 'keys/' : '~/.ssh/') + fields.keyName;
     } else if (fields.resetKey === true) delete node.key;
   }
   if (existing) nodes[index] = node;
   else nodes.push(node);
 }
 
-export function createNodeManager(initial, file = fileURLToPath(configFile), env = process.env) {
+function canCheck(node) {
+  return node.local || (!node.forcedCommand && !node.plinkHostKey);
+}
+
+export function createNodeManager(initial, file = fileURLToPath(configFile), env = process.env, check = checkConnection) {
   let settings = initial;
-  let parsed = parseConfig(settings, env);
+  const directory = dirname(file);
+  let parsed = parseConfig(settings, env, directory);
   let revision = randomUUID();
   let writing = false;
 
@@ -59,10 +64,11 @@ export function createNodeManager(initial, file = fileURLToPath(configFile), env
     return parsed.nodes.filter(node => node.enabled !== false);
   }
 
-  function view() {
-    return {status:200, data:{revision, defaultMode:parsed.defaultMode, nodes:parsed.nodes.map(node => ({
+  function view(message) {
+    return {status:200, data:{revision, message, defaultMode:parsed.defaultMode, nodes:parsed.nodes.map(node => ({
       id:node.id, label:node.label, country:node.country, enabled:node.enabled !== false,
       local:node.local, host:node.local ? undefined : node.host, sshPort:node.sshPort,
+      canCheck:canCheck(node), projectKey:node.projectKey ? basename(node.key) : undefined,
       hasKey:Boolean(node.key), managedKey:Boolean(node.plinkHostKey ||
         (node.id === 'vps' && env.IP_OBSERVER_VPS_KEY) || (node.id === 'vps2' && env.IP_OBSERVER_VPS2_KEY)),
     }))}};
@@ -74,16 +80,26 @@ export function createNodeManager(initial, file = fileURLToPath(configFile), env
       return {status:409,data:{error:'Список изменился. Откройте «Узлы» заново.'}};
     }
     const next = {...settings, nodes:[...(settings.nodes || [])]};
-    let validated;
-    try {
-      changeNode(next.nodes, parsed.nodes, input.action, input.id, input.fields);
-      validated = parseConfig(next, env);
-    } catch (error) {
-      return {status:400,data:{error:error.message}};
-    }
     writing = true;
     const temp = file + '.tmp-' + randomUUID();
     try {
+      let validated, message;
+      try {
+        const previous = parsed.nodes.find(node => node.id === input.id);
+        if (input.action === 'test') {
+          if (!previous || !canCheck(previous)) throw Error('Для этого узла используйте обычную проверку IP.');
+          return view(await check(previous));
+        }
+        changeNode(next.nodes, parsed.nodes, input.action, input.id, input.fields);
+        validated = parseConfig(next, env, directory);
+        if (input.action === 'save') {
+          const node = previous ? validated.nodes.find(node => node.id === input.id) : validated.nodes.at(-1);
+          const changed = !previous || ['host','sshPort','key'].some(field => node[field] !== previous[field]);
+          if (changed && canCheck(node)) message = await check(node);
+        }
+      } catch (error) {
+        return {status:400,data:{error:error.message}};
+      }
       if (JSON.stringify(await readSettings(file)) !== JSON.stringify(settings)) {
         return {status:409,data:{error:'Файл настроек изменился на диске. Перезапустите приложение.'}};
       }
@@ -92,7 +108,7 @@ export function createNodeManager(initial, file = fileURLToPath(configFile), env
       settings = next;
       parsed = validated;
       revision = randomUUID();
-      return view();
+      return view(message);
     } catch {
       await unlink(temp).catch(error => {
         if (error.code !== 'ENOENT') console.warn('Не удалось удалить временный файл настроек.');

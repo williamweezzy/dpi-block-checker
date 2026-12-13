@@ -1,6 +1,7 @@
 # Настройки и данные конкретной установки
 /config.json
 /config.json.*
+/keys/
 /.env
 /.env.*
 /.ecc/

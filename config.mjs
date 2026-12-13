@@ -1,7 +1,8 @@
 import {readFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {isIP} from 'node:net';
+import {fileURLToPath} from 'node:url';
 
 function invalid(message) {
   throw new Error('config.json — ' + message);
@@ -21,6 +22,12 @@ function filePath(value, field) {
 }
 
 export const configFile = new URL('./config.json', import.meta.url);
+export const projectDir = dirname(fileURLToPath(configFile));
+
+export function validKeyName(name) {
+  return typeof name === 'string' && /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$/.test(name) &&
+    !/(\.pub|\.ppk|\.txt|\.md|\.json|\.bak|\.log|\.)$|^(known_hosts.*|authorized_keys|config)$/i.test(name);
+}
 
 export async function readSettings(file = configFile) {
   try {
@@ -34,10 +41,10 @@ export async function readSettings(file = configFile) {
 }
 
 export async function loadConfig(file = configFile, env = process.env) {
-  return parseConfig(await readSettings(file), env);
+  return parseConfig(await readSettings(file), env, dirname(file instanceof URL ? fileURLToPath(file) : file));
 }
 
-export function parseConfig(settings, env = process.env) {
+export function parseConfig(settings, env = process.env, directory = projectDir) {
   checkFields(settings, ['host', 'port', 'nodes', 'cheburcheckApiToken', 'defaultMode', 'adminIp'], 'Файл');
   if (settings.adminIp !== undefined && !isIP(settings.adminIp)) invalid('Укажите один IP в adminIp.');
   const host = env.IP_OBSERVER_HOST ?? settings.host ?? '127.0.0.1';
@@ -80,9 +87,11 @@ export function parseConfig(settings, env = process.env) {
     }
     // Keep the environment overrides of existing installations.
     const local = node.local || (id === 'home' && env.IP_OBSERVER_HOME_LOCAL === '1');
-    const key = (id === 'vps' && env.IP_OBSERVER_VPS_KEY) || (id === 'vps2' && env.IP_OBSERVER_VPS2_KEY) || node.key;
+    const key = filePath((id === 'vps' && env.IP_OBSERVER_VPS_KEY) || (id === 'vps2' && env.IP_OBSERVER_VPS2_KEY) || node.key, 'key');
+    const projectKey = key?.startsWith('keys/');
+    if (projectKey && !validKeyName(key.slice(5))) invalid(section + ' — проверьте имя файла в keys/.');
     const legacyHosts = id === 'vps' && env.IP_OBSERVER_VPS_KNOWN_HOSTS;
-    return {...node, label:label.trim(), country, local, key:filePath(key, 'key'),
+    return {...node, label:label.trim(), country, local, projectKey, key:projectKey ? join(directory, key) : key,
       knownHosts:filePath(legacyHosts || node.knownHosts, 'knownHosts'),
       forcedCommand:Boolean(node.forcedCommand || legacyHosts)};
   });

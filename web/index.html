@@ -109,8 +109,8 @@
         <table aria-label="Результаты проверки">
           <thead><tr>
             <th aria-sort="ascending"><button data-sort="ip">IP-адрес ↕</button></th>
-            <th><button data-sort="state">Статус ↕</button></th>
             <th>Источник</th>
+            <th><button data-sort="state">Статус ↕</button></th>
             <th><button data-sort="ms">Время ↕</button></th>
             <th>Пояснение</th>
             <th id="cheburcheckColumn" hidden>CheburCheck</th>
@@ -136,6 +136,7 @@
   <div id="nodeOverview">
     <p id="nodeIntro"></p>
     <div id="nodeList"></div>
+    <p id="viewOnly" hidden>Только просмотр. Чтобы изменить узлы, откройте сайт на компьютере с приложением или через SSH-туннель. Инструкция есть в README.</p>
     <button id="newNode" class="primary">Добавить узел</button>
   </div>
   <form id="nodeForm" hidden>
@@ -146,17 +147,31 @@
     </select></label>
     <p id="localHelp" hidden>Проверки выполняет компьютер с Node.js. На нём нужен Python 3.10+ под Linux.</p>
     <fieldset id="sshFields">
-      <label>SSH-адрес<input id="nodeHost" maxlength="320" placeholder="user@server.example.com или псевдоним SSH" required spellcheck="false"></label>
-      <p>Проверьте вход по SSH без пароля с компьютера, где запущен сайт. На узле нужны Python 3.10+ и timeout.</p>
       <div class="actions">
+        <label>SSH-адрес<input id="nodeHost" maxlength="320" placeholder="user@server.example.com" required spellcheck="false"></label>
         <label>Порт SSH<input id="nodePort" type="number" min="1" max="65535" placeholder="Из настроек SSH"></label>
-        <label>Файл ключа в ~/.ssh/<input id="nodeKey" maxlength="128" placeholder="По умолчанию" spellcheck="false"></label>
       </div>
-      <label id="resetKeyLabel" hidden><input type="checkbox" id="resetKey"> Использовать стандартный ключ SSH</label>
+      <div class="key-choice">
+        <label>Ключ SSH<select id="keyChoice"></select></label>
+        <button type="button" id="refreshKeys">Обновить</button>
+      </div>
+      <label id="customKey" hidden>Имя файла в ~/.ssh/<input id="nodeKey" maxlength="128" placeholder="id_office" spellcheck="false"></label>
       <p id="keyHelp"></p>
+      <details id="sshGuide">
+        <summary>Как подключить сервер впервые</summary>
+        <ol>
+          <li>На Linux-узле нужны Python 3.10+, команда <code>timeout</code> и открытый ключ в <code>~/.ssh/authorized_keys</code> пользователя SSH.</li>
+          <li>На компьютере с сайтом положите закрытый ключ в <code>keys/</code> рядом с <code>package.json</code>. На Linux задайте файлу права <code>600</code>. Нажмите «Обновить» и выберите файл. Если SSH уже настроен, оставьте стандартный вариант.</li>
+          <li>От имени пользователя сайта откройте терминал в папке проекта. При первом входе сверьте отпечаток с владельцем узла и подтвердите его, только если он совпадает.</li>
+        </ol>
+        <code id="sshCommand"></code>
+        <button type="button" id="copyCommand">Скопировать команду</button>
+        <p>Команда должна показать версию Python и путь к timeout. Для работы сайта нужен вход без запроса пароля.</p>
+      </details>
     </fieldset>
     <label>Код страны (необязательно)<input id="nodeCountry" maxlength="2" pattern="[a-zA-Z]{2}" title="Две латинские буквы" placeholder="RU"></label>
-    <div class="controls"><button type="submit" class="primary">Сохранить</button><button type="button" id="cancelNode">Назад</button></div>
+    <p id="saveHint"></p>
+    <div class="controls"><button type="submit" class="primary" id="saveNode">Сохранить</button><button type="button" id="cancelNode">Назад</button></div>
   </form>
   <p role="status" id="nodeMessage"></p>
 </dialog>

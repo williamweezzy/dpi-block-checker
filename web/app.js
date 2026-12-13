@@ -155,7 +155,7 @@ function render() {
   const primary = rows[0]?.nodes?.[0];
   $('statusHelp').hidden = !primary;
   $('statusHelp').textContent = primary
-    ? 'Статус, время и счётчики относятся к узлу «' + primary.label + '». Фильтр учитывает все узлы.' : '';
+    ? 'Счётчики и сортировка по статусу и времени — по узлу «' + primary.label + '». Фильтр учитывает все узлы.' : '';
   const route = run?.method === 'route';
   $('okLabel').textContent = route ? 'Ответ цели или сети' : run?.method === 'dpi' ? 'Есть ответ на пробу' : 'Есть ответ';
   $('badLabel').textContent = route ? 'Другие результаты' : 'Без подтверждения';
@@ -175,9 +175,11 @@ function render() {
       : (ascending ? 1 : -1) * a[sortKey].localeCompare(b[sortKey], 'ru', {numeric:true})));
   const frag = document.createDocumentFragment();
   for (const row of displayed) {
-    const tr = document.createElement('tr');
-    function cell(value) {
-      const td = tr.insertCell();
+    const measurements = row.nodes || [row];
+    const lines = measurements.map(() => document.createElement('tr'));
+    const tr = lines[0];
+    function cell(value, target = tr) {
+      const td = target.insertCell();
       td.textContent = value;
       return td;
     }
@@ -187,35 +189,38 @@ function render() {
       td.append(small);
     }
     const address = cell(row.ip);
+    address.className = 'ip-cell';
+    address.rowSpan = measurements.length;
     const retry = document.createElement('button');
     retry.textContent = run.source.kind === 'probe' ? 'Задание' : 'Повторить';
     retry.setAttribute('aria-label', retry.textContent + ' · ' + row.ip);
     retry.disabled = busy;
     retry.addEventListener('click', () => repeat(run,[row.ip]));
     address.append(retry);
-    const badge = document.createElement('span');
-    badge.className = 'tag ' + badgeTone(row.state);
-    badge.textContent = row.state;
-    cell('').append(badge);
-    const source = cell(row.nodes ? row.nodes[0].label : sourceName(run));
-    for (const node of row.nodes?.slice(1) || []) {
-      const line = document.createElement('small');
-      const status = document.createElement('span');
-      status.className = 'tag ' + badgeTone(node.state);
-      status.textContent = node.state;
-      line.append(node.label + ' ', status);
-      source.append(line);
-      showDetails(source, [node.error, node.summary, node.details].filter(Boolean).join(' '));
+    for (const [index, node] of measurements.entries()) {
+      const line = lines[index];
+      if (index) line.className = 'next-node';
+      const source = cell(row.nodes ? node.label : sourceName(run), line);
+      source.className = 'source-cell';
+      if (row.nodes && !index) note(source, 'Основной');
+      const badge = document.createElement('span');
+      badge.className = 'tag ' + badgeTone(node.state);
+      badge.textContent = node.state;
+      const status = cell('',line);
+      status.className = 'status-cell';
+      status.append(badge);
+      const ms = cell(node.ms == null ? '—' : node.ms + ' мс',line);
+      ms.className = 'time-cell';
+      if (node.metric) note(ms, node.metric);
+      const summary = cell(node.summary,line);
+      if (node.error) note(summary, node.error);
+      showDetails(summary, node.details);
     }
-    const ms = cell(row.ms === null ? '—' : row.ms + ' мс');
-    if (row.metric) note(ms, row.metric);
-    const summary = cell(row.summary);
-    if (row.error) note(summary, row.error);
-    showDetails(summary, row.details);
     if (canCheckRows) {
       const result = row.cheburcheck;
       const external = cell('');
       external.className = 'cheburcheck-cell';
+      external.rowSpan = measurements.length;
       const check = document.createElement('button');
       check.type = 'button';
       check.textContent = checkingIP === row.ip ? 'Проверяем…' : scannersReady ? 'Проверить' : 'Сверить списки';
@@ -228,7 +233,7 @@ function render() {
       if (result?.error) note(external, result.error);
       showDetails(external, [result?.summary, result?.details].filter(Boolean).join(' '));
     }
-    frag.append(tr);
+    frag.append(...lines);
   }
   $('rows').replaceChildren(frag);
   $('table').hidden = !displayed.length;
@@ -588,8 +593,10 @@ $('mode').addEventListener('change',showModeOptions);
 showModeOptions();
 function applyNodes({nodes,defaultMode,editable}) {
   const previous = $('node').value;
+  const wasSingle = $('node').options.length === 1;
   const mode = $('mode').value;
-  $('manageNodes').hidden = !editable;
+  $('manageNodes').hidden = false;
+  $('manageNodes').dataset.readOnly = String(!editable);
   $('addFirstNode').hidden = !editable || nodes.length > 0;
   $('nodeHint').textContent = nodes.length ? '' : editable
     ? 'Добавьте свой Linux-узел для TCP, ICMP и трассировки.' : 'Нет включённых узлов.';
@@ -598,7 +605,7 @@ function applyNodes({nodes,defaultMode,editable}) {
   if (nodes.length) {
     if (nodes.length > 1) $('node').append(new Option('Все узлы','both'));
     $('node').append(...nodes.map(node => new Option(node.label,node.id)));
-    if (nodes.some(node => node.id === previous)) $('node').value = previous;
+    if (!wasSingle && nodes.some(node => node.id === previous)) $('node').value = previous;
     for (const id of ['ssh','route','dpi']) $('mode').append(new Option(modes[id][0],id));
     $('mode').value = previous || busy ? mode : defaultMode || 'ssh';
   }
