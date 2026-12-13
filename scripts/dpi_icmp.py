@@ -87,7 +87,7 @@ def main():
     try:
         return trace(args.target, args.start)
     except (OSError, subprocess.SubprocessError) as error:
-        parser.exit(1, f"IP Observatory ICMP exception failed: {error}\n")
+        parser.exit(1, f"DPI block checker ICMP exception failed: {error}\n")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 {
-  "name": "ip-observatory",
+  "name": "dpi-block-checker",
   "private": true,
   "type": "module",
   "engines": {"node": ">=22"},

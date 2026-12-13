@@ -235,6 +235,7 @@ dialog::backdrop { background: rgb(0 0 0 / 65%); }
 @media (max-width: 620px) {
   .wrap { padding-inline: 13px; }
   .top { min-height: 56px; }
+  .brand { gap: 6px; font-size: 1rem; }
   nav { font-size: .82rem; gap: 12px; }
   nav a:first-child, nav a[href="#sources"], .radar { display: none; }
   #nodeDialog { padding: 16px; }
