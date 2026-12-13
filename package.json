@@ -1,0 +1,11 @@
+{
+  "name": "ip-observatory",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/build.mjs && node local.mjs",
+    "test": "node --test"
+  }
+}

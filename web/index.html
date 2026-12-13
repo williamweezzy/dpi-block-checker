@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Проверка доступности IPv4 и IPv6 из браузера и с собственных узлов.">
+  <title>IP Обзор</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <div class="top wrap">
+    <a class="brand" href="#"><span class="logo" aria-hidden="true">◎</span> IP Обзор</a>
+    <nav aria-label="Разделы">
+      <a href="#input">Проверка</a><a href="#results">Результаты</a><a href="#sources">Справка</a>
+      <button id="manageNodes" aria-haspopup="dialog" hidden>Узлы</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="hero">
+    <h1>Проверка <em>IP-адресов</em></h1>
+    <div class="radar" aria-hidden="true"><div></div><i></i><b></b><span></span></div>
+  </div>
+  <div class="setup">
+    <section class="card input" id="input">
+      <form id="form" novalidate>
+        <div class="section-head">
+          <h2><label for="ips">Список адресов</label></h2>
+          <button type="button" id="upload">Загрузить файл</button>
+          <input id="txt" type="file" accept=".txt,.html,.htm,text/plain,text/html" hidden>
+        </div>
+        <textarea id="ips" spellcheck="false" aria-describedby="hint count" placeholder="1.1.1.1&#10;2606:4700:4700::1111"></textarea>
+        <div class="fileline">
+          <span id="hint">До 1000 публичных IP (IPv4 и IPv6) · TXT или HTML до 2 МБ</span>
+          <span id="count"></span>
+        </div>
+        <div class="actions">
+          <label>Способ проверки
+            <select id="mode">
+              <option value="browser">HTTPS из браузера</option>
+            </select>
+          </label>
+          <label id="nodeLabel" hidden>Узел<select id="node"></select></label>
+          <label class="port">TCP-порт<input id="port" type="number" min="1" max="65535" value="443" required></label>
+        </div>
+        <div id="traceOptions" hidden><label><input id="trace" type="checkbox"> Трассировка при отсутствии ответа или ошибке</label></div>
+        <div id="routeOptions" class="actions" hidden>
+          <label>Префикс сети<input id="prefix" placeholder="CIDR (необязательно)" maxlength="49"></label>
+          <label>Тестовый IP из сети<input id="reference" placeholder="Необязательно" maxlength="45"></label>
+        </div>
+        <div class="controls">
+          <button class="primary" id="start" type="submit">Запустить проверку</button>
+          <button id="cancel" type="button" hidden>Отменить</button>
+        </div>
+        <p id="progress" role="status"></p>
+      </form>
+    </section>
+    <section class="card sources" id="sources">
+      <h2>Как это работает</h2>
+      <article>
+        <h3 id="modeTitle">HTTPS из браузера</h3>
+        <p id="modeHint"></p>
+        <p id="nodeHint"></p>
+        <button id="addFirstNode" hidden>Добавить узел</button>
+      </article>
+      <article id="cheburcheckInfo" hidden>
+        <h3>CheburCheck</h3>
+        <p id="cheburcheckHint"></p>
+      </article>
+      <details>
+        <summary>Проверка на Linux вручную</summary>
+        <p>Введите IP и скачайте оба файла. Для режима браузера задание проверит TCP и ICMP. На узле выполните команду, указав свой код страны и имя узла.</p>
+        <code>python3 probe.py job.json RU node-1 &gt; report.json</code>
+        <div class="source-actions"><button id="job">Задание JSON</button><a class="btn" href="probe.py" download>Скрипт Python</a></div>
+      </details>
+      <button id="import">Импорт отчёта</button>
+      <input id="report" type="file" accept=".json,application/json" hidden>
+    </section>
+  </div>
+  <section id="results">
+    <div class="results-head">
+      <h2>Результаты</h2>
+      <div class="controls">
+        <button id="repeat" disabled>Повторить запуск</button>
+        <select id="export" aria-label="Экспорт результатов" disabled>
+          <option value="">Экспорт</option><option value="csv">Скачать CSV</option><option value="json">Скачать JSON</option>
+        </select>
+        <button id="clearResults" type="button" disabled>Очистить</button>
+      </div>
+    </div>
+    <div class="stats">
+      <div><span>Всего IP</span><strong id="total">0</strong></div>
+      <div><span id="okLabel">Есть ответ</span><strong id="ok" class="green">0</strong></div>
+      <div><span id="badLabel">Остальные</span><strong id="bad" class="orange">0</strong></div>
+      <div><span>В очереди</span><strong id="pending" class="blue">0</strong></div>
+    </div>
+    <div class="card table-card">
+      <div class="filters" id="filters" hidden>
+        <input id="search" type="search" placeholder="Поиск по IP" aria-label="Поиск по IP">
+        <select id="filter" aria-label="Фильтр по статусу"><option value="">Все статусы</option></select>
+        <span id="checkProgress" role="status"></span>
+        <button id="cancelCheck" hidden>Отменить CheburCheck</button>
+      </div>
+      <p class="status-help" id="statusHelp" hidden></p>
+      <div class="table-scroll" id="table" hidden>
+        <table aria-label="Результаты проверки">
+          <thead><tr>
+            <th aria-sort="ascending"><button data-sort="ip">IP-адрес ↕</button></th>
+            <th><button data-sort="state">Статус ↕</button></th>
+            <th>Источник</th>
+            <th><button data-sort="ms">Время ↕</button></th>
+            <th>Пояснение</th>
+            <th id="cheburcheckColumn" hidden>CheburCheck</th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div id="empty">
+        <div class="empty-icon" aria-hidden="true">◎</div>
+        <h3>Здесь появятся результаты</h3>
+        <p>Запустите проверку или импортируйте отчёт.</p>
+      </div>
+      <div class="table-foot" id="foot" hidden></div>
+    </div>
+  </section>
+  <footer><span>IP Обзор</span><span>Тайм-аут сам по себе не доказывает блокировку. Результат зависит от сети, порта и протокола.</span></footer>
+</main>
+<dialog id="nodeDialog" aria-labelledby="nodesTitle">
+  <div class="section-head">
+    <h2 id="nodesTitle">Узлы</h2>
+    <button id="closeNodes" aria-label="Закрыть окно узлов">Закрыть</button>
+  </div>
+  <div id="nodeOverview">
+    <p id="nodeIntro"></p>
+    <div id="nodeList"></div>
+    <button id="newNode" class="primary">Добавить узел</button>
+  </div>
+  <form id="nodeForm" hidden>
+    <label>Название узла<input id="nodeName" maxlength="80" required placeholder="Например, Офис"></label>
+    <label>Тип подключения<select id="nodeType">
+      <option value="ssh">Сервер Linux по SSH</option>
+      <option value="local">Локально на Linux</option>
+    </select></label>
+    <p id="localHelp" hidden>Проверки выполняет компьютер с Node.js. На нём нужен Python 3.10+ под Linux.</p>
+    <fieldset id="sshFields">
+      <label>SSH-адрес<input id="nodeHost" maxlength="320" placeholder="user@server.example.com или псевдоним SSH" required spellcheck="false"></label>
+      <p>Проверьте вход по SSH без пароля с компьютера, где запущен сайт. На узле нужны Python 3.10+ и timeout.</p>
+      <div class="actions">
+        <label>Порт SSH<input id="nodePort" type="number" min="1" max="65535" placeholder="Из настроек SSH"></label>
+        <label>Файл ключа в ~/.ssh/<input id="nodeKey" maxlength="128" placeholder="По умолчанию" spellcheck="false"></label>
+      </div>
+      <label id="resetKeyLabel" hidden><input type="checkbox" id="resetKey"> Использовать стандартный ключ SSH</label>
+      <p id="keyHelp"></p>
+    </fieldset>
+    <label>Код страны (необязательно)<input id="nodeCountry" maxlength="2" pattern="[a-zA-Z]{2}" title="Две латинские буквы" placeholder="RU"></label>
+    <div class="controls"><button type="submit" class="primary">Сохранить</button><button type="button" id="cancelNode">Назад</button></div>
+  </form>
+  <p role="status" id="nodeMessage"></p>
+</dialog>
+<dialog id="clearDialog" aria-labelledby="clearTitle" aria-describedby="clearDescription">
+  <form method="dialog">
+    <h2 id="clearTitle">Очистить результаты?</h2>
+    <p id="clearDescription">Результаты текущей проверки исчезнут. Список IP останется в форме.</p>
+    <div class="controls">
+      <button value="cancel" autofocus>Отмена</button>
+      <button class="primary" value="clear">Очистить</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

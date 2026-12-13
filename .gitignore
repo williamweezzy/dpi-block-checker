@@ -1,0 +1,35 @@
+# Настройки и данные конкретной установки
+/config.json
+/config.json.*
+/.env
+/.env.*
+/.ecc/
+/.openai/
+/.ssh/
+*.pem
+*.key
+*.ppk
+id_rsa*
+id_ed25519*
+known_hosts*
+*-probe-key
+
+# Сборка и локальные файлы
+/dist/
+node_modules/
+__pycache__/
+*.py[cod]
+*.log
+*.bak
+*.tmp
+*.tmp-*
+.DS_Store
+Thumbs.db
+
+# Задания, отчёты и кэш
+/job*.json
+/report*.json
+/ip-results*.csv
+/ip-results*.json
+/cheburcheck.json
+/.cache/
