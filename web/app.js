@@ -49,13 +49,7 @@ function startRun(run) {
 function readList() {
   let text = $('ips').value;
   if (/<\/?[a-z][\s\w:-]*[\s/>]/i.test(text)) {
-    const template = document.createElement('template');
-    template.innerHTML = text;
-    template.content.querySelectorAll('script,style,template').forEach(element => element.remove());
-    const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
-    const parts = [];
-    while (walker.nextNode()) parts.push(walker.currentNode.data);
-    text = parts.join(' ');
+    text = text.replace(/<[^>]*>/g, ' ');
   }
   const tokens = text.match(/[\p{L}\d_.:%]+/gu) || [];
   const parsed = tokens.filter(token => token.includes('.') || token.includes(':'))
